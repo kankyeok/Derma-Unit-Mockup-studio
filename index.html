@@ -252,7 +252,7 @@ const fill=()=>{for(const e of document.querySelectorAll('input[type=range]')){c
 document.addEventListener('input',e=>{if(e.target.type==='range')fill()});addEventListener('DOMContentLoaded',fill);setInterval(fill,400)})();</script>
 </head>
 <body>
-<header class="top"><div class="brand"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2.8 20 7.3v9.4l-8 4.5-8-4.5V7.3z"/><path d="M4 7.3l8 4.6 8-4.6M12 11.9v9.3"/></svg></span><b>더마뷰티unit</b><span class="sep"></span><span class="ttl">박스 목업 스튜디오</span></div><nav class="topnav"><span class="ver">버전 12.04</span><button class="help" id="helpBtn" type="button">사용법</button></nav></header>
+<header class="top"><div class="brand"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2.8 20 7.3v9.4l-8 4.5-8-4.5V7.3z"/><path d="M4 7.3l8 4.6 8-4.6M12 11.9v9.3"/></svg></span><b>더마뷰티unit</b><span class="sep"></span><span class="ttl">박스 목업 스튜디오</span></div><nav class="topnav"><span class="ver">버전 12.19</span><button class="help" id="helpBtn" type="button">사용법</button></nav></header>
 <div class="app">
   <div class="stagewrap"><div class="stage" id="stage" data-seed-color-mode="light-only">
     <canvas id="gl" aria-label="3D 박스 미리보기. 드래그해서 아무 방향으로 회전, 휠로 확대"></canvas>
@@ -269,6 +269,8 @@ document.addEventListener('input',e=>{if(e.target.type==='range')fill()});addEve
       <div class="row"><button class="wide pri" id="openEd">면 지정 편집</button></div>
       <p class="status" id="fileStatus">예시 전개도가 적용되어 있어요. 내 전개도 파일을 올려보세요.</p>
       <button type="button" id="altBtn" class="wide" hidden style="margin-top:6px">다른 해석 보기</button>
+      <button type="button" id="refBtn" class="wide" style="margin-top:6px">레퍼런스 이미지로 면 맞추기</button>
+      <input type="file" id="refIn" accept="image/*" hidden>
       <label class="check"><input type="checkbox" id="dieHide" checked>칼선·접힘선 숨기기</label>
       <div class="sl"><span>칼선 두께</span><input type="range" id="dieW" min="0.1" max="2" step="0.05" value="0.5"><output id="dieWO">0.50mm</output></div>
       <div class="color"><input type="color" id="blank" value="#1895d5" aria-label="비어 있는 면 색"><span>지정하지 않은 면 색</span></div>
@@ -1211,6 +1213,102 @@ function altThumb(info,w){const sc=w/IMG.width,h=Math.round(IMG.height*sc),c=doc
 async function pickAlt(i){const a=ALTS[i];if(!a)return;$('pick').classList.remove('on');pushHist&&pushHist();altApply(a);setScaleCache();if(DIE&&a.die)refineFromDie();if(!DIMS_USER)fitDimsFromMap();
  if(DIE&&VEC){try{await buildSilHi()}catch(_){}}bakeAll();buildMesh();if(a.card)cardHi();dirty();ALTS.unshift(...ALTS.splice(i,1));UNSURE=false;altUI();
  if(i>0){try{await tplSave()}catch(_){}}else toast('이 해석으로 둘게요.')}
+
+/* ---------- reference image: which reading of the dieline matches a product shot ----------
+   every reading on offer (and each choice of front panel) is scored by how well its panels' artwork is found in the reference,
+   allowing for size, a turned or tilted shot and the squeeze of a side seen at an angle. the best reading is applied and remembered.
+   all of it runs in the browser: the reference image is not sent anywhere. */
+function gradMag(g,w,h){const o=new Float32Array(w*h);for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x,gx=g[i+1]-g[i-1]+.5*(g[i-w+1]-g[i-w-1]+g[i+w+1]-g[i+w-1]),gy=g[i+w]-g[i-w]+.5*(g[i+w-1]-g[i-w-1]+g[i+w+1]-g[i-w+1]);o[i]=Math.sqrt(gx*gx+gy*gy)}return o}
+function refGray(src,maxS,ang,shear){const w0=src.width||src.naturalWidth,h0=src.height||src.naturalHeight,sc=maxS/Math.max(w0,h0),w=Math.max(8,Math.round(w0*sc)),h=Math.max(8,Math.round(h0*sc));
+ const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,w,h);
+ if(ang){x.translate(w/2,h/2);x.rotate(ang*Math.PI/180);x.translate(-w/2,-h/2)}
+ // a face seen at an angle has slanted top and bottom edges: shear the shot back so they run level
+ if(shear){x.translate(w/2,h/2);x.transform(1,shear,0,1,0,0);x.translate(-w/2,-h/2)}x.drawImage(src,0,0,w,h);
+ const d=x.getImageData(0,0,w,h).data,g0=new Float32Array(w*h);for(let i=0;i<w*h;i++)g0[i]=d[i*4]*.299+d[i*4+1]*.587+d[i*4+2]*.114;
+ // compare edges (print, type, logos), not flat colour and gradients, which match anything
+ const g=gradMag(g0,w,h);
+ const I=new Float64Array((w+1)*(h+1)),I2=new Float64Array((w+1)*(h+1));
+ for(let y=0;y<h;y++){let s=0,s2=0;for(let xx=0;xx<w;xx++){const v=g[y*w+xx];s+=v;s2+=v*v;I[(y+1)*(w+1)+xx+1]=I[y*(w+1)+xx+1]+s;I2[(y+1)*(w+1)+xx+1]=I2[y*(w+1)+xx+1]+s2}}
+ return{w,h,g,I,I2}}
+function panelGray(r,rot,tw,th){const c=document.createElement('canvas');c.width=tw;c.height=th;const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,tw,th);
+ x.translate(tw/2,th/2);x.rotate((rot||0)*Math.PI/180);const sw=rot%180?th:tw,sh=rot%180?tw:th;const ix=r.w*.08,iy=r.h*.08;x.drawImage(IMG,r.x+ix,r.y+iy,r.w-2*ix,r.h-2*iy,-sw/2,-sh/2,sw,sh);
+ const d=x.getImageData(0,0,tw,th).data,n=tw*th,g0=new Float32Array(n);for(let i=0;i<n;i++)g0[i]=d[i*4]*.299+d[i*4+1]*.587+d[i*4+2]*.114;const g=gradMag(g0,tw,th);let m=0;for(let i=0;i<n;i++)m+=g[i];m/=n;let v=0;for(let i=0;i<n;i++){g[i]-=m;v+=g[i]*g[i]}
+ return{g,tw,th,sd:Math.sqrt(v/n)}}
+function nccMax(R,T){const{w,h,g,I,I2}=R,{tw,th}=T,n=tw*th,W1=w+1;if(tw>w||th>h||T.sd<4)return 0;let best=0;
+ for(let y=0;y+th<=h;y+=2)for(let x=0;x+tw<=w;x+=2){const a=y*W1+x,b=a+tw,c=(y+th)*W1+x,dd=c+tw,s=I[dd]-I[b]-I[c]+I[a],s2=I2[dd]-I2[b]-I2[c]+I2[a],m=s/n,vr=s2/n-m*m;if(vr<16)continue;
+  let acc=0;for(let j=0;j<th;j++){const ro=(y+j)*w+x,to=j*tw;for(let i=0;i<tw;i++)acc+=T.g[to+i]*g[ro+i]}const v=acc/n/(T.sd*Math.sqrt(vr));if(v>best)best=v}
+ return best}
+async function refScoreRect(r,refs){const rot=r.rot||0,up=rot%180?r.w/r.h:r.h/r.w;let best=0;
+ for(const R of refs){for(const f of [.3,.38,.47,.57,.68,.8,.92])for(const sq of [1,.8,.6])for(const flip of [0,180]){const th=Math.round(R.h*f),tw=Math.round(th/up*sq);if(tw<14||th<14||tw>R.w)continue;
+   // small windows line up with anything by chance, and the panel the shot is about fills much of it: trust a match in proportion to the share of the shot it covers
+   const v=nccMax(R,panelGray(r,rot+flip,tw,th))*Math.min(1,Math.sqrt(tw*th/(R.w*R.h)/.2));if(v>best)best=v}
+  await new Promise(q=>setTimeout(q))}
+ return best}
+
+// second look: build the box each close reading makes, view it from a few sides, and compare its outline and print with the shot.
+// this is what tells a card-and-box apart from a plain box whose panel happens to carry the card's artwork.
+const RCN=88;
+function fitBox(c,mask){ // crop to the object and fit it into an RCN×RCN square: [mask, edges]
+ const w=c.width,h=c.height,x=c.getContext('2d',{willReadFrequently:true}),d=x.getImageData(0,0,w,h).data;let x0=w,y0=h,x1=-1,y1=-1;
+ for(let y=0;y<h;y++)for(let i=0;i<w;i++)if(mask(d,(y*w+i)*4)){if(i<x0)x0=i;if(i>x1)x1=i;if(y<y0)y0=y;if(y>y1)y1=y}
+ if(x1<=x0||y1<=y0)return null;const bw=x1-x0+1,bh=y1-y0+1,k=RCN/Math.max(bw,bh),ow=Math.max(1,Math.round(bw*k)),oh=Math.max(1,Math.round(bh*k)),ox=(RCN-ow)>>1,oy=(RCN-oh)>>1;
+ const t=document.createElement('canvas');t.width=t.height=RCN;const tx=t.getContext('2d',{willReadFrequently:true});tx.drawImage(c,x0,y0,bw,bh,ox,oy,ow,oh);
+ const e=tx.getImageData(0,0,RCN,RCN).data,M=new Uint8Array(RCN*RCN),G=new Float32Array(RCN*RCN);
+ for(let i=0;i<RCN*RCN;i++){M[i]=mask(e,i*4)?1:0;G[i]=e[i*4]*.299+e[i*4+1]*.587+e[i*4+2]*.114}
+ return{M,E:gradMag(G,RCN,RCN)}}
+function cmpFit(a,b){let I=0,U=0;for(let i=0;i<a.M.length;i++){I+=a.M[i]&b.M[i];U+=a.M[i]|b.M[i]}
+ let sa=0,sb=0,n=0;for(let i=0;i<a.E.length;i++)if(a.M[i]&&b.M[i]){sa+=a.E[i];sb+=b.E[i];n++}if(!n)return 0;const ma=sa/n,mb=sb/n;let c=0,va=0,vb=0;
+ for(let i=0;i<a.E.length;i++)if(a.M[i]&&b.M[i]){const p=a.E[i]-ma,q=b.E[i]-mb;c+=p*q;va+=p*p;vb+=q*q}
+ return .5*(U?I/U:0)+.5*Math.max(0,c/Math.sqrt(va*vb+1e-6))}
+function refFit(img){const w0=img.naturalWidth||img.width,h0=img.naturalHeight||img.height,k=200/Math.max(w0,h0),w=Math.round(w0*k),h=Math.round(h0*k),c=document.createElement('canvas');c.width=w;c.height=h;
+ const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,w,h);const d=x.getImageData(0,0,w,h).data;
+ // background = the colour along the border; the product is whatever differs from it
+ let r=0,g=0,b=0,n=0;const add=i=>{r+=d[i];g+=d[i+1];b+=d[i+2];n++};for(let i=0;i<w;i++){add(i*4);add(((h-1)*w+i)*4)}for(let j=0;j<h;j++){add(j*w*4);add((j*w+w-1)*4)}r/=n;g/=n;b/=n;
+ return fitBox(c,(e,i)=>e[i+3]>20&&Math.abs(e[i]-r)+Math.abs(e[i+1]-g)+Math.abs(e[i+2]-b)>42)}
+function tmplFromCanvas(c,sx,sy,sw,sh,tw,th,bg){const t=document.createElement('canvas');t.width=tw;t.height=th;const x=t.getContext('2d',{willReadFrequently:true});x.fillStyle=bg;x.fillRect(0,0,tw,th);x.drawImage(c,sx,sy,sw,sh,0,0,tw,th);
+ const d=x.getImageData(0,0,tw,th).data,n=tw*th,g0=new Float32Array(n);for(let i=0;i<n;i++)g0[i]=d[i*4]*.299+d[i*4+1]*.587+d[i*4+2]*.114;const g=gradMag(g0,tw,th);let m=0;for(let i=0;i<n;i++)m+=g[i];m/=n;let v=0;for(let i=0;i<n;i++){g[i]-=m;v+=g[i]*g[i]}return{g,tw,th,sd:Math.sqrt(v/n)}}
+async function renderScores(list,img){
+ // the shot's background colour (its border) is what the rendered box is laid on, so its outline shows the same way
+ const w0=img.naturalWidth||img.width,h0=img.naturalHeight||img.height,bc=document.createElement('canvas');bc.width=64;bc.height=Math.max(8,Math.round(64*h0/w0));const bx=bc.getContext('2d',{willReadFrequently:true});bx.drawImage(img,0,0,bc.width,bc.height);
+ const bd=bx.getImageData(0,0,bc.width,bc.height).data;let r=0,g=0,b=0,n=0;for(let i=0;i<bd.length;i+=4){const px=(i/4)%bc.width,py=Math.floor(i/4/bc.width);if(px&&py&&px<bc.width-1&&py<bc.height-1)continue;r+=bd[i];g+=bd[i+1];b+=bd[i+2];n++}
+ const bg=`rgb(${r/n|0},${g/n|0},${b/n|0})`,R=refGray(img,140,0,0);
+ const keep={m:JSON.stringify(MAP),c:CARD,l:LIDK,a:AUTO,yaw:S.yaw,pitch:S.pitch,q:S.q.slice(),zoom:S.zoom,flip:S.flip,W:S.W,D:S.D,H:S.H},pw=canvas.width,ph=canvas.height,out=[];
+ EXPORTING=true;
+ try{for(const A of list){altApply(A);setScaleCache();if(!DIMS_USER)fitDimsFromMap();if(A.card)cardHi&&cardHi();bakeAll();buildMesh();S.q=[0,0,0,1];S.flip=false;S.zoom=1;let best=0;
+   for(const [yw,pt] of [[-34,14],[0,8],[34,14],[-60,12],[60,12]]){S.yaw=yw;S.pitch=pt;canvas.width=240;canvas.height=240;render(240,240,{shadow:false,smRes:1024});
+    const t=document.createElement('canvas');t.width=240;t.height=240;const tx=t.getContext('2d',{willReadFrequently:true});tx.drawImage(canvas,0,0);const d=tx.getImageData(0,0,240,240).data;
+    let x0=240,y0=240,x1=-1,y1=-1;for(let y=0;y<240;y++)for(let i=0;i<240;i++)if(d[(y*240+i)*4+3]>40){if(i<x0)x0=i;if(i>x1)x1=i;if(y<y0)y0=y;if(y>y1)y1=y}if(x1<=x0)continue;
+    const bw=x1-x0+3,bh=y1-y0+3,ar=bw/bh;
+    for(const f of [.5,.62,.75,.88,1]){const th=Math.round(R.h*f),tw=Math.round(th*ar);if(tw>R.w||tw<14||th<14)continue;const v=nccMax(R,tmplFromCanvas(t,x0-1,y0-1,bw,bh,tw,th,bg));if(v>best)best=v}}
+   out.push(best);await new Promise(q=>setTimeout(q))}}
+ finally{MAP=JSON.parse(keep.m);CARD=keep.c;LIDK=keep.l;AUTO=keep.a;Object.assign(S,{yaw:keep.yaw,pitch:keep.pitch,q:keep.q,zoom:keep.zoom,flip:keep.flip,W:keep.W,D:keep.D,H:keep.H});
+  setScaleCache();if(CARD)cardHi&&cardHi();bakeAll();buildMesh();canvas.width=pw;canvas.height=ph;EXPORTING=false;need=true;frame()}
+ return out}
+async function refMatch(img){if(!IMG||!MAP.front){toast('먼저 전개도를 올려주세요.');return}
+ // candidates: every reading on offer; if there are none, the current reading with each side as the front
+ let cands=ALTS.length?ALTS.slice():[];const keep={m:JSON.stringify(MAP),c:CARD,l:LIDK,a:AUTO};
+ if(!cands.length){const snap=()=>({m:JSON.stringify(MAP),c:CARD?JSON.stringify({...CARD,tex:null,texB:null,hi:null}):null,l:LIDK});cands.push({snap:snap()});
+  if(!CARD)for(const n of [1,2,3]){rotateFront(n);cands.push({snap:snap()});MAP=JSON.parse(keep.m)}}
+ // a card-and-box product is the reading people most often need to be told about: always offer it when the cut lines allow one
+ if(!cands.some(a=>a.card||(a.snap&&a.snap.c))){try{const cs=cardSolve();if(cs)cands.push({card:cs})}catch(_){}}
+ const st=$('fileStatus');const say=t=>{if(st){st.textContent=t;st.classList.remove('err')}};say('레퍼런스와 비교하는 중이에요…');
+ const refs=[[0,0],[-10,0],[10,0],[0,-.22],[0,.22]].map(([a,k])=>refGray(img,140,a,k));const cache=new Map(),sc=async m=>{if(!m||!m.use)return 0;const key=[m.x,m.y,m.w,m.h,m.rot||0].map(Math.round).join();if(!cache.has(key))cache.set(key,await refScoreRect(m,refs));return cache.get(key)};
+ const scores=[];
+ for(const a of cands){altApply(a);const M=JSON.parse(JSON.stringify(MAP)),hasCard=!!(M.cardF&&M.cardF.use);
+  const f=await sc(M.front),side=Math.max(await sc(M.left),await sc(M.right),await sc(M.top)),cf=hasCard?await sc(M.cardF):0;
+  scores.push(hasCard?Math.max(cf,f)+.3*Math.min(cf,f)+.1*side:f+.15*side)}
+ MAP=JSON.parse(keep.m);CARD=keep.c;LIDK=keep.l;AUTO=keep.a;
+ // the closest few readings by print get the second look; the final call weighs both
+ say('레퍼런스와 3D 모양을 비교하는 중이에요…');const order=scores.map((v,i)=>i).sort((a,b)=>scores[b]-scores[a]).slice(0,3),rs=await renderScores(order.map(i=>cands[i]),img);
+ order.forEach((i,j)=>{scores[i]=.25*scores[i]+.75*rs[j]});for(let i=0;i<scores.length;i++)if(!order.includes(i))scores[i]*=.25;
+ let bi=0;scores.forEach((v,i)=>{if(v>scores[bi])bi=i});const top=scores[bi];
+ if(top<.2){say('레퍼런스에서 전개도 면을 잘 못 찾았어요. 박스가 크게 보이는 이미지로 다시 해보세요.');toast('비슷한 면을 못 찾았어요');return}
+ if(ALTS.length&&cands===ALTS||ALTS.length){const i=ALTS.indexOf(cands[bi]);if(i===0){say('지금 해석이 레퍼런스와 가장 잘 맞아요.');toast('지금 해석이 가장 잘 맞아요');return}if(i>0){await pickAlt(i);say('레퍼런스에 맞춰 면을 지정했어요.');return}}
+ if(bi===0){say('지금 해석이 레퍼런스와 가장 잘 맞아요.');toast('지금 해석이 가장 잘 맞아요');return}
+ const A=cands[bi];pushHist&&pushHist();altApply(A);setScaleCache();if(DIE&&A.die)refineFromDie();if(!DIMS_USER)fitDimsFromMap();if(DIE&&VEC){try{await buildSilHi()}catch(_){}}bakeAll();buildMesh();if(A.card)cardHi();dirty();ALTS=[A,...ALTS.filter(x=>x!==A)];altUI();try{await tplSave()}catch(_){}say('레퍼런스에 맞춰 면을 지정했어요.')}
+$('refBtn').addEventListener('click',()=>$('refIn').click());
+$('refIn').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f),im=new Image();
+ im.onload=async()=>{try{await refMatch(im)}catch(err){console.error(err);toast('레퍼런스 비교 중 오류가 났어요')}URL.revokeObjectURL(u)};im.onerror=()=>{toast('이미지를 열 수 없어요');URL.revokeObjectURL(u)};im.src=u});
 function altUI(){const b=$('altBtn');if(b){b.hidden=!(ALTS.length>1);b.classList.toggle('pri',!!UNSURE&&!CUR_TPL)}}
 function openPick(auto){if(ALTS.length<2)return;const g=$('pickGrid');g.innerHTML='';
  ALTS.forEach((a,i)=>{const info=altInfo(a),card=document.createElement('button');card.type='button';card.className='pickc';const cv=altThumb(info,260);
