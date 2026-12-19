@@ -245,6 +245,11 @@ button.big{min-height:var(--seed-dimension-x13);height:var(--seed-dimension-x13)
 .ed{z-index:50}.toast{z-index:70}
 /* 포인트 컬러: SEED 블루 팔레트로 brand 토큰을 덮어씀 */
 :root,:root [data-seed-color-mode]{--seed-color-bg-brand-solid:var(--seed-color-palette-blue-700)!important;--seed-color-bg-brand-solid-pressed:var(--seed-color-palette-blue-800)!important;--seed-color-bg-brand-weak:var(--seed-color-palette-blue-100)!important;--seed-color-bg-brand-weak-pressed:var(--seed-color-palette-blue-200)!important;--seed-color-fg-brand:var(--seed-color-palette-blue-700)!important;--seed-color-fg-brand-contrast:var(--seed-color-palette-blue-900)!important;--seed-color-stroke-brand-solid:var(--seed-color-palette-blue-700)!important;--seed-color-stroke-brand-weak:var(--seed-color-palette-blue-300)!important}
+.pickref{display:flex;align-items:center;justify-content:center;gap:12px;margin:4px 24px 0;padding:12px;border-radius:var(--seed-radius-r4);background:var(--seed-color-bg-neutral-weak)}
+.pickref span{font-size:var(--seed-font-size-t2);font-weight:var(--seed-font-weight-bold);color:var(--seed-color-fg-neutral-muted);writing-mode:vertical-rl}
+.pickref img{max-height:min(32vh,280px);max-width:100%;border-radius:var(--seed-radius-r2);object-fit:contain}
+#pick .box{overflow-y:auto}#pick .pickgrid{overflow:visible;grid-auto-rows:max-content;align-content:start}#pick .pickref img{max-height:min(26vh,220px)}.pickc{position:relative;flex:none}.pickc img.pick3d{flex:none}.pickc img.pick3d{width:100%;height:190px;object-fit:contain;background:var(--seed-color-bg-neutral-weak);border-radius:var(--seed-radius-r2)}
+.pickc em.rec{position:absolute;top:18px;left:18px;font-style:normal;font-size:var(--seed-font-size-t2);font-weight:var(--seed-font-weight-bold);padding:3px 9px;border-radius:var(--seed-radius-full);background:var(--seed-color-bg-brand-solid);color:#fff}
 @keyframes fade-in{from{opacity:0}to{opacity:1}}
 </style>
 <script>(()=>{const r=document.documentElement,m=matchMedia('(prefers-color-scheme: dark)'),f=()=>r.setAttribute('data-seed-user-color-scheme',m.matches?'dark':'light');f();m.addEventListener?.('change',f);
@@ -269,7 +274,7 @@ document.addEventListener('input',e=>{if(e.target.type==='range')fill()});addEve
       <div class="row"><button class="wide pri" id="openEd">면 지정 편집</button></div>
       <p class="status" id="fileStatus">예시 전개도가 적용되어 있어요. 내 전개도 파일을 올려보세요.</p>
       <button type="button" id="altBtn" class="wide" hidden style="margin-top:6px">다른 해석 보기</button>
-      <button type="button" id="refBtn" class="wide" style="margin-top:6px">레퍼런스 이미지로 면 맞추기</button>
+      <button type="button" id="refBtn" class="wide" style="margin-top:6px">레퍼런스 이미지 보고 모양 고르기</button>
       <input type="file" id="refIn" accept="image/*" hidden>
       <label class="check"><input type="checkbox" id="dieHide" checked>칼선·접힘선 숨기기</label>
       <div class="sl"><span>칼선 두께</span><input type="range" id="dieW" min="0.1" max="2" step="0.05" value="0.5"><output id="dieWO">0.50mm</output></div>
@@ -361,6 +366,7 @@ document.addEventListener('input',e=>{if(e.target.type==='range')fill()});addEve
 <div class="guide" id="pick" role="dialog" aria-modal="true" aria-labelledby="pickTitle">
  <div class="box" style="width:min(1000px,100%)">
   <div class="top"><h2 id="pickTitle">어느 해석이 맞나요?</h2><button type="button" id="pickClose">닫기</button></div>
+  <div id="pickRef" class="pickref" hidden><span>레퍼런스</span><img alt="레퍼런스 이미지"></div>
   <p id="pickNote" style="margin:12px 20px 0;font-size:14px;color:var(--mute)"></p>
   <div id="pickGrid" class="pickgrid"></div>
  </div>
@@ -1284,33 +1290,51 @@ async function renderScores(list,img){
  finally{MAP=JSON.parse(keep.m);CARD=keep.c;LIDK=keep.l;AUTO=keep.a;Object.assign(S,{yaw:keep.yaw,pitch:keep.pitch,q:keep.q,zoom:keep.zoom,flip:keep.flip,W:keep.W,D:keep.D,H:keep.H});
   setScaleCache();if(CARD)cardHi&&cardHi();bakeAll();buildMesh();canvas.width=pw;canvas.height=ph;EXPORTING=false;need=true;frame()}
  return out}
+// the candidates, each built as a box and photographed at the usual 3/4 angle; also how much each looks like the shot (for a "추천" mark only)
+async function renderCands(list,img,say){
+ let R=null,bg='#e9eaec';if(img){const w0=img.naturalWidth||img.width,h0=img.naturalHeight||img.height,bc=document.createElement('canvas');bc.width=64;bc.height=Math.max(8,Math.round(64*h0/w0));const bx=bc.getContext('2d',{willReadFrequently:true});bx.drawImage(img,0,0,bc.width,bc.height);
+  const bd=bx.getImageData(0,0,bc.width,bc.height).data;let r=0,g=0,b=0,n=0;for(let i=0;i<bd.length;i+=4){const px=(i/4)%bc.width,py=Math.floor(i/4/bc.width);if(px&&py&&px<bc.width-1&&py<bc.height-1)continue;r+=bd[i];g+=bd[i+1];b+=bd[i+2];n++}
+  bg=`rgb(${r/n|0},${g/n|0},${b/n|0})`;R=refGray(img,140,0,0)}
+ const keep={m:JSON.stringify(MAP),c:CARD,l:LIDK,a:AUTO,yaw:S.yaw,pitch:S.pitch,q:S.q.slice(),zoom:S.zoom,flip:S.flip,W:S.W,D:S.D,H:S.H},pw=canvas.width,ph=canvas.height,out=[];
+ const shot=(N)=>{canvas.width=N;canvas.height=N;render(N,N,{shadow:false,smRes:1024});const t=document.createElement('canvas');t.width=N;t.height=N;const tx=t.getContext('2d',{willReadFrequently:true});tx.drawImage(canvas,0,0);
+  const d=tx.getImageData(0,0,N,N).data;let x0=N,y0=N,x1=-1,y1=-1;for(let y=0;y<N;y++)for(let i=0;i<N;i++)if(d[(y*N+i)*4+3]>40){if(i<x0)x0=i;if(i>x1)x1=i;if(y<y0)y0=y;if(y>y1)y1=y}return x1>x0?{t,x0,y0,bw:x1-x0+3,bh:y1-y0+3}:null};
+ EXPORTING=true;
+ try{let k=0;for(const A of list){say&&say(`레퍼런스와 비교할 박스를 만드는 중이에요… (${++k}/${list.length})`);await new Promise(q=>setTimeout(q,30));
+   const info=altInfo(A);altApply(A);setScaleCache();if(!DIMS_USER)fitDimsFromMap();if(A.card)cardHi&&cardHi();bakeAll();buildMesh();S.q=[0,0,0,1];S.flip=false;S.zoom=1;
+   S.yaw=-34;S.pitch=15;const th=shot(420);let url='';if(th){const c=document.createElement('canvas'),pad=12;c.width=th.bw+pad*2;c.height=th.bh+pad*2;const cx=c.getContext('2d');cx.drawImage(th.t,th.x0-1,th.y0-1,th.bw,th.bh,pad,pad,th.bw,th.bh);url=c.toDataURL('image/png')}
+   let best=0;if(R)for(const [yw,pt] of [[-34,14],[0,8],[34,14]]){S.yaw=yw;S.pitch=pt;const F=shot(240);if(!F)continue;const ar=F.bw/F.bh;
+    for(const f of [.5,.62,.75,.88,1]){const h=Math.round(R.h*f),w=Math.round(h*ar);if(w>R.w||w<14||h<14)continue;const v=nccMax(R,tmplFromCanvas(F.t,F.x0-1,F.y0-1,F.bw,F.bh,w,h,bg));if(v>best)best=v}}
+   out.push({A,url,score:best,info})}}
+ finally{MAP=JSON.parse(keep.m);CARD=keep.c;LIDK=keep.l;AUTO=keep.a;Object.assign(S,{yaw:keep.yaw,pitch:keep.pitch,q:keep.q,zoom:keep.zoom,flip:keep.flip,W:keep.W,D:keep.D,H:keep.H});
+  setScaleCache();if(CARD)cardHi&&cardHi();bakeAll();buildMesh();canvas.width=pw;canvas.height=ph;EXPORTING=false;need=true;frame()}
+ return out}
+async function applyCand(A){const i=ALTS.indexOf(A);$('pick').classList.remove('on');if(i===0)return;if(i>0){await pickAlt(i);return}
+ pushHist&&pushHist();altApply(A);setScaleCache();if(DIE&&A.die)refineFromDie();if(!DIMS_USER)fitDimsFromMap();if(DIE&&VEC){try{await buildSilHi()}catch(_){}}bakeAll();buildMesh();if(A.card)cardHi();dirty();ALTS=[A,...ALTS.filter(x=>x!==A)];altUI();try{await tplSave()}catch(_){}
+ const st=$('fileStatus');if(st){st.textContent='고른 모양으로 맞췄어요. 같은 전개도는 다음부터 이 모양으로 나와요.';st.classList.remove('err')}}
+// reference flow: show the shot above the readings, each as a folded box, and let the person pick the one that looks the same
 async function refMatch(img){if(!IMG||!MAP.front){toast('먼저 전개도를 올려주세요.');return}
- // candidates: every reading on offer; if there are none, the current reading with each side as the front
- let cands=ALTS.length?ALTS.slice():[];const keep={m:JSON.stringify(MAP),c:CARD,l:LIDK,a:AUTO};
+ let cands=ALTS.length?ALTS.slice():[];const keep=JSON.stringify(MAP);
  if(!cands.length){const snap=()=>({m:JSON.stringify(MAP),c:CARD?JSON.stringify({...CARD,tex:null,texB:null,hi:null}):null,l:LIDK});cands.push({snap:snap()});
-  if(!CARD)for(const n of [1,2,3]){rotateFront(n);cands.push({snap:snap()});MAP=JSON.parse(keep.m)}}
- // a card-and-box product is the reading people most often need to be told about: always offer it when the cut lines allow one
+  if(!CARD)for(const n of [1,2,3]){rotateFront(n);cands.push({snap:snap()});MAP=JSON.parse(keep)}}
  if(!cands.some(a=>a.card||(a.snap&&a.snap.c))){try{const cs=cardSolve();if(cs)cands.push({card:cs})}catch(_){}}
- const st=$('fileStatus');const say=t=>{if(st){st.textContent=t;st.classList.remove('err')}};say('레퍼런스와 비교하는 중이에요…');
- const refs=[[0,0],[-10,0],[10,0],[0,-.22],[0,.22]].map(([a,k])=>refGray(img,140,a,k));const cache=new Map(),sc=async m=>{if(!m||!m.use)return 0;const key=[m.x,m.y,m.w,m.h,m.rot||0].map(Math.round).join();if(!cache.has(key))cache.set(key,await refScoreRect(m,refs));return cache.get(key)};
- const scores=[];
- for(const a of cands){altApply(a);const M=JSON.parse(JSON.stringify(MAP)),hasCard=!!(M.cardF&&M.cardF.use);
-  const f=await sc(M.front),side=Math.max(await sc(M.left),await sc(M.right),await sc(M.top)),cf=hasCard?await sc(M.cardF):0;
-  scores.push(hasCard?Math.max(cf,f)+.3*Math.min(cf,f)+.1*side:f+.15*side)}
- MAP=JSON.parse(keep.m);CARD=keep.c;LIDK=keep.l;AUTO=keep.a;
- // the closest few readings by print get the second look; the final call weighs both
- say('레퍼런스와 3D 모양을 비교하는 중이에요…');const order=scores.map((v,i)=>i).sort((a,b)=>scores[b]-scores[a]).slice(0,3),rs=await renderScores(order.map(i=>cands[i]),img);
- order.forEach((i,j)=>{scores[i]=.25*scores[i]+.75*rs[j]});for(let i=0;i<scores.length;i++)if(!order.includes(i))scores[i]*=.25;
- let bi=0;scores.forEach((v,i)=>{if(v>scores[bi])bi=i});const top=scores[bi];
- if(top<.2){say('레퍼런스에서 전개도 면을 잘 못 찾았어요. 박스가 크게 보이는 이미지로 다시 해보세요.');toast('비슷한 면을 못 찾았어요');return}
- if(ALTS.length&&cands===ALTS||ALTS.length){const i=ALTS.indexOf(cands[bi]);if(i===0){say('지금 해석이 레퍼런스와 가장 잘 맞아요.');toast('지금 해석이 가장 잘 맞아요');return}if(i>0){await pickAlt(i);say('레퍼런스에 맞춰 면을 지정했어요.');return}}
- if(bi===0){say('지금 해석이 레퍼런스와 가장 잘 맞아요.');toast('지금 해석이 가장 잘 맞아요');return}
- const A=cands[bi];pushHist&&pushHist();altApply(A);setScaleCache();if(DIE&&A.die)refineFromDie();if(!DIMS_USER)fitDimsFromMap();if(DIE&&VEC){try{await buildSilHi()}catch(_){}}bakeAll();buildMesh();if(A.card)cardHi();dirty();ALTS=[A,...ALTS.filter(x=>x!==A)];altUI();try{await tplSave()}catch(_){}say('레퍼런스에 맞춰 면을 지정했어요.')}
+ const st=$('fileStatus'),say=t=>{if(st){st.textContent=t;st.classList.remove('err')}};
+ const res=await renderCands(cands,null,say);
+ // same box twice (two readings that fold the same way): keep the first
+ const seen=new Set(),list=res.filter(r=>{const k=r.url.length+':'+r.url.slice(-200);if(!r.url||seen.has(k))return false;seen.add(k);return true});
+ let bi=0;list.forEach((r,i)=>{if(r.score>list[bi].score)bi=i});const sorted=list.map(r=>r.score).sort((a,b)=>b-a),sure=list.length>1&&sorted[0]-sorted[1]>.03;
+ const g=$('pickGrid');g.innerHTML='';const rf=$('pickRef');rf.hidden=false;rf.querySelector('img').src=img.src;
+ list.forEach((r,i)=>{const card=document.createElement('button');card.type='button';card.className='pickc';const im=document.createElement('img');im.src=r.url;im.alt='';im.className='pick3d';
+  const cap=document.createElement('div');cap.className='pcap';const t1=document.createElement('b');t1.textContent=(ALTS.indexOf(r.A)===0||(!ALTS.length&&i===0)?'지금 적용됨 · ':'')+r.info.desc;
+  const t2=document.createElement('span');t2.textContent=r.info.dims?`${r.info.dims[0]} × ${r.info.dims[1]} × ${r.info.dims[2]}mm`:'';cap.append(t1,t2);
+  card.append(im,cap);card.addEventListener('click',()=>applyCand(r.A));g.append(card)});
+ $('pickTitle').textContent='레퍼런스와 같은 모양을 골라주세요';
+ $('pickNote').textContent='위 레퍼런스와 똑같이 생긴 박스를 누르면 바로 적용되고, 같은 전개도는 다음부터 그 모양으로 나와요. 맞는 게 없으면 닫고 "면 지정 편집"에서 고쳐주세요.';
+ $('pick').classList.add('on');$('pickClose').focus();say('레퍼런스와 같은 모양을 골라주세요.')}
 $('refBtn').addEventListener('click',()=>$('refIn').click());
 $('refIn').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f),im=new Image();
  im.onload=async()=>{try{await refMatch(im)}catch(err){console.error(err);toast('레퍼런스 비교 중 오류가 났어요')}URL.revokeObjectURL(u)};im.onerror=()=>{toast('이미지를 열 수 없어요');URL.revokeObjectURL(u)};im.src=u});
 function altUI(){const b=$('altBtn');if(b){b.hidden=!(ALTS.length>1);b.classList.toggle('pri',!!UNSURE&&!CUR_TPL)}}
-function openPick(auto){if(ALTS.length<2)return;const g=$('pickGrid');g.innerHTML='';
+function openPick(auto){if(ALTS.length<2)return;const g=$('pickGrid');g.innerHTML='';$('pickRef').hidden=true;$('pickTitle').textContent='어느 해석이 맞나요?';
  ALTS.forEach((a,i)=>{const info=altInfo(a),card=document.createElement('button');card.type='button';card.className='pickc';const cv=altThumb(info,260);
   const cap=document.createElement('div');cap.className='pcap';const t1=document.createElement('b');t1.textContent=(i===0?'지금 적용됨 · ':'')+info.desc;const t2=document.createElement('span');const dm=i===0?[S.W,S.D,S.H]:info.dims;t2.textContent=dm?`${dm[0]} × ${dm[1]} × ${dm[2]}mm`:'';
   cap.append(t1,t2);card.append(cv,cap);card.addEventListener('click',()=>pickAlt(i));g.append(card)});
