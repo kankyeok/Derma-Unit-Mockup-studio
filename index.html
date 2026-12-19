@@ -257,7 +257,7 @@ const fill=()=>{for(const e of document.querySelectorAll('input[type=range]')){c
 document.addEventListener('input',e=>{if(e.target.type==='range')fill()});addEventListener('DOMContentLoaded',fill);setInterval(fill,400)})();</script>
 </head>
 <body>
-<header class="top"><div class="brand"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2.8 20 7.3v9.4l-8 4.5-8-4.5V7.3z"/><path d="M4 7.3l8 4.6 8-4.6M12 11.9v9.3"/></svg></span><b>더마뷰티unit</b><span class="sep"></span><span class="ttl">박스 목업 스튜디오</span></div><nav class="topnav"><span class="ver">버전 12.19</span><button class="help" id="helpBtn" type="button">사용법</button></nav></header>
+<header class="top"><div class="brand"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2.8 20 7.3v9.4l-8 4.5-8-4.5V7.3z"/><path d="M4 7.3l8 4.6 8-4.6M12 11.9v9.3"/></svg></span><b>더마뷰티unit</b><span class="sep"></span><span class="ttl">박스 목업 스튜디오</span></div><nav class="topnav"><span class="ver">버전 12.20</span><button class="help" id="helpBtn" type="button">사용법</button></nav></header>
 <div class="app">
   <div class="stagewrap"><div class="stage" id="stage" data-seed-color-mode="light-only">
     <canvas id="gl" aria-label="3D 박스 미리보기. 드래그해서 아무 방향으로 회전, 휠로 확대"></canvas>
@@ -1150,7 +1150,7 @@ function applyKind(){KIND_NOTE='';if(KIND==='card'&&!CARD){addCard();KIND_NOTE='
 /* remembered layouts: the filled outline of the dieline is its fingerprint; a corrected layout is stored against it and reused when the same cut comes back */
 const TN=48;let TPL_LOCAL=[],TPL_SHARED=[],TDB=null,CUR_TPL=null,FILE_NAME='';
 try{TPL_LOCAL=JSON.parse(localStorage.getItem('boxTpl')||'[]')||[]}catch(_){TPL_LOCAL=[]}
-function tplSig(){const SRC=DIE?DIE.small:IMG;if(!SRC)return null;
+function tplSig(asFile){let SRC=DIE?DIE.small:IMG;if(!SRC)return null;if(asFile&&READ_ROT)SRC=rotCanvas(SRC,-READ_ROT);
  const sc=Math.min(1,300/Math.max(SRC.width,SRC.height)),w=Math.max(8,Math.round(SRC.width*sc)),h=Math.max(8,Math.round(SRC.height*sc));
  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(SRC,0,0,w,h);
  const d=x.getImageData(0,0,w,h).data,ink=new Uint8Array(w*h);for(let i=0;i<w*h;i++)ink[i]=(d[i*4]<235||d[i*4+1]<235||d[i*4+2]<235)?1:0;
@@ -1165,7 +1165,7 @@ function tplSig(){const SRC=DIE?DIE.small:IMG;if(!SRC)return null;
  return{g,a:bw/bh,b:[x0/w,y0/h,bw/w,bh/h]}}
 function tplIoU(p,q){let i=0,u=0;for(let k=0;k<p.length;k++){const a=p[k]==='1',b=q[k]==='1';if(a&&b)i++;if(a||b)u++}return u?i/u:0}
 function tplBox(sig){return[sig.b[0]*IMG.width,sig.b[1]*IMG.height,sig.b[2]*IMG.width,sig.b[3]*IMG.height]}
-function tplMatch(){const sig=tplSig();if(!sig)return null;let best=null;
+function tplMatch(){const sig=tplSig(true);if(!sig)return null;let best=null;
  for(const t of [...TPL_SHARED,...TPL_LOCAL]){if(!t||typeof t.g!=='string'||t.g.length!==sig.g.length||!t.map)continue;if(Math.abs(t.a-sig.a)/sig.a>.04)continue;const v=tplIoU(sig.g,t.g);if(v>=.9&&(!best||v>best.v))best={t,v}}
  return best?{...best,sig}:null}
 function tplApply(m){const t=m.t,[BX,BY,BW,BH]=tplBox(m.sig);
@@ -1175,11 +1175,11 @@ function tplApply(m){const t=m.t,[BX,BY,BW,BH]=tplBox(m.sig);
  CUR_TPL=t;AUTO='detected';setScaleCache();bakeAll();buildMesh();tplUI()}
 function tplUI(){const b=$('tplDel');if(b)b.hidden=!CUR_TPL}
 function tplStoreLocal(){try{localStorage.setItem('boxTpl',JSON.stringify(TPL_LOCAL.slice(-200)))}catch(_){}}
-async function tplSave(){const sig=tplSig();if(!sig){toast('전개도를 먼저 올려주세요.');return}const [BX,BY,BW,BH]=tplBox(sig),map={};
+async function tplSave(){const sig=tplSig(),sig0=READ_ROT?tplSig(true):sig;if(!sig){toast('전개도를 먼저 올려주세요.');return}const [BX,BY,BW,BH]=tplBox(sig),map={};
   for(const k in MAP){const m=MAP[k];if(!m||k==='cardF'||k==='cardB')continue;map[k]=[(m.x-BX)/BW,(m.y-BY)/BH,m.w/BW,m.h/BH,m.rot||0,m.use?1:0,m.cut&&m.ext>1?1:0,(m.ext||0)/BH,(m.extL||0)/BW,(m.extR||0)/BW,m.hanger?1:0]}
  const old=tplMatch(),id=old&&old.v>=.97&&old.t.id?old.t.id:('t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));
  const nr=R=>[(R[0]-BX)/BW,(R[1]-BY)/BH,R[2]/BW,R[3]/BH],card=CARD?{f:nr(CARD.front),b:nr(CARD.back),h:((CARD.hinge||0)-BX)/BW,bb:((CARD.boxB||0)-BY)/BH,side:CARD.side||'L'}:null;
- const t={id,g:sig.g,a:sig.a,map,card,dims:[S.W,S.D,S.H],kind:KIND,name:String(FILE_NAME||'전개도').slice(0,80),at:Date.now()};
+ const t={id,g:sig0.g,a:sig0.a,rot:READ_ROT,map,card,dims:[S.W,S.D,S.H],kind:KIND,name:String(FILE_NAME||'전개도').slice(0,80),at:Date.now()};
  TPL_LOCAL=TPL_LOCAL.filter(q=>q.id!==id);TPL_LOCAL.push(t);tplStoreLocal();CUR_TPL=t;tplUI();
  let shared=false;if(TDB){try{await TDB.collection('templates').doc(id).set(t);shared=true}catch(e){}}
  toast(shared?'이 배치를 기억했어요. 팀원 누구든 같은 칼선을 올리면 자동으로 적용돼요.':'이 배치를 이 컴퓨터에 기억했어요. 같은 칼선을 올리면 자동으로 적용돼요.')}
@@ -1195,7 +1195,7 @@ function autoLayoutTry(){autoLayout(false);if(AUTO==='detected')return;
  if(DIE){// the layer we took for the cut line did not give a clean box: read the artwork itself like an image
   const keepDie=DIE;DIE=null;autoLayout(false);if(AUTO!=='detected')autoLayout(true);DIE=keepDie;if(AUTO==='detected')LAYER_FALLBACK=true;return}const keep=JSON.stringify(MAP);autoLayout(true);if(AUTO!=='detected'){const o=JSON.parse(keep);for(const k in o)MAP[k]=o[k];autoLayout(false)}}
 /* hang card + stick box on one sheet: a two-ply card (front and back panels folded at a centre crease) and a small tube box hinged on the card edge */
-let CARD=null,ALTS=[],UNSURE=false;
+let CARD=null,ALTS=[],UNSURE=false,READ_ROT=0;
 function altApply(a){if(a.snap){MAP=JSON.parse(a.snap.m);CARD=a.snap.c?JSON.parse(a.snap.c):null;LIDK=a.snap.l;AUTO='detected';return}CARD=null;delete MAP.cardF;delete MAP.cardB;if(a.card)applyCard(a.card);else applyDie(a.die);AUTO='detected'}
 function rotateFront(n){const N=['front','right','back','left'];if(N.some(k=>!MAP[k]))return;const o=N.map(k=>MAP[k]);N.forEach((k,i)=>{MAP[k]=o[(i+n)%4]});
  const R={top:{front:0,back:180,right:270,left:90},bottom:{front:0,back:180,right:90,left:270}};for(const k of ['top','bottom']){const m=MAP[k];if(!m||!m.use)continue;const host=N.find(q=>Math.abs(MAP[q].x-m.x)<4&&Math.abs(MAP[q].w-m.w)<4);if(host)m.rot=R[k][host]}}
@@ -1290,6 +1290,19 @@ async function renderScores(list,img){
  finally{MAP=JSON.parse(keep.m);CARD=keep.c;LIDK=keep.l;AUTO=keep.a;Object.assign(S,{yaw:keep.yaw,pitch:keep.pitch,q:keep.q,zoom:keep.zoom,flip:keep.flip,W:keep.W,D:keep.D,H:keep.H});
   setScaleCache();if(CARD)cardHi&&cardHi();bakeAll();buildMesh();canvas.width=pw;canvas.height=ph;EXPORTING=false;need=true;frame()}
  return out}
+
+/* ---------- reading the sheet turned a quarter: some dielines are laid out sideways (the box's long side runs across the sheet) ----------
+   the whole sheet (artwork, cut layer and, for AI/PDF, the vector re-draws) is turned and read again from scratch. */
+function rotCanvas(c,deg){deg=((deg%360)+360)%360;if(!deg)return c;const w=c.width,h=c.height,o=document.createElement('canvas');o.width=deg===180?w:h;o.height=deg===180?h:w;const x=o.getContext('2d');
+ if(deg===90){x.translate(h,0);x.rotate(Math.PI/2)}else if(deg===270){x.translate(0,w);x.rotate(-Math.PI/2)}else{x.translate(w,h);x.rotate(Math.PI)}x.drawImage(c,0,0);return o}
+function saveWorld(){return{READ_ROT,IMG,SNAP,OPS,MASK,MSC,IMGS,DIE,SIL,HOLES,WALL,AUTO,LIDK,BLEED,ATT,NO_GM,KIND_NOTE,CARD,ALTS,UNSURE,HI,SILF,SILD,SILPX,CUR_TPL,HIST,FUT,vr:VEC?VEC.rot||0:0,m:JSON.stringify(MAP),W:S.W,D:S.D,H:S.H}}
+function loadWorld(w){({READ_ROT,IMG,SNAP,OPS,MASK,MSC,IMGS,DIE,SIL,HOLES,WALL,AUTO,LIDK,BLEED,ATT,NO_GM,KIND_NOTE,CARD,ALTS,UNSURE,HI,SILF,SILD,SILPX,CUR_TPL,HIST,FUT}=w);if(VEC)VEC.rot=w.vr;MAP=JSON.parse(w.m);S.W=w.W;S.D=w.D;S.H=w.H;setScaleCache();bakeAll();buildMesh();dirty()}
+async function reorient(deg){if(!IMG)return;READ_ROT=(((READ_ROT+deg)%360)+360)%360;IMG=rotCanvas(IMG,deg);if(DIE)DIE={...DIE,small:DIE.small&&rotCanvas(DIE.small,deg),mid:DIE.mid&&rotCanvas(DIE.mid,deg)};if(VEC)VEC.rot=(((VEC.rot||0)+deg)%360+360)%360;
+ HI={};SILF={};SILD=null;SILPX=null;WALL=null;HIST=[];FUT=[];computeSnapLines(DIE?DIE.mid:IMG);maskInit();buildSil();autoLayoutBest();setScaleCache();
+ if(DIE&&AUTO==='detected'){refineFromDie();if(!DIMS_USER)fitDimsFromMap()}if(DIE&&VEC){try{await buildSilHi()}catch(_){}}bakeAll();if(DIE&&VEC){try{await cardHi()}catch(_){}}buildMesh();addVariants();altUI();dirty()}
+function candsHere(){let cands=ALTS.length?ALTS.slice():[];const keep=JSON.stringify(MAP),snap=()=>({m:JSON.stringify(MAP),c:CARD?JSON.stringify({...CARD,tex:null,texB:null,hi:null}):null,l:LIDK});
+ if(!cands.length&&MAP.front){cands.push({snap:snap()});if(!CARD)for(const n of [1,2,3]){rotateFront(n);cands.push({snap:snap()});MAP=JSON.parse(keep)}}
+ if(!cands.some(a=>a.card||(a.snap&&a.snap.c))){try{const cs=cardSolve();if(cs)cands.push({card:cs})}catch(_){}}return cands}
 // the candidates, each built as a box and photographed at the usual 3/4 angle; also how much each looks like the shot (for a "추천" mark only)
 async function renderCands(list,img,say){
  let R=null,bg='#e9eaec';if(img){const w0=img.naturalWidth||img.width,h0=img.naturalHeight||img.height,bc=document.createElement('canvas');bc.width=64;bc.height=Math.max(8,Math.round(64*h0/w0));const bx=bc.getContext('2d',{willReadFrequently:true});bx.drawImage(img,0,0,bc.width,bc.height);
@@ -1308,25 +1321,25 @@ async function renderCands(list,img,say){
  finally{MAP=JSON.parse(keep.m);CARD=keep.c;LIDK=keep.l;AUTO=keep.a;Object.assign(S,{yaw:keep.yaw,pitch:keep.pitch,q:keep.q,zoom:keep.zoom,flip:keep.flip,W:keep.W,D:keep.D,H:keep.H});
   setScaleCache();if(CARD)cardHi&&cardHi();bakeAll();buildMesh();canvas.width=pw;canvas.height=ph;EXPORTING=false;need=true;frame()}
  return out}
-async function applyCand(A){const i=ALTS.indexOf(A);$('pick').classList.remove('on');if(i===0)return;if(i>0){await pickAlt(i);return}
+async function applyCand(A,turn){$('pick').classList.remove('on');if(turn){const st=$('fileStatus');if(st)st.textContent='전개도를 돌려서 다시 읽는 중이에요…';await reorient(turn)}
+ const i=ALTS.indexOf(A);if(i===0&&!turn)return;if(i>0){await pickAlt(i);return}
  pushHist&&pushHist();altApply(A);setScaleCache();if(DIE&&A.die)refineFromDie();if(!DIMS_USER)fitDimsFromMap();if(DIE&&VEC){try{await buildSilHi()}catch(_){}}bakeAll();buildMesh();if(A.card)cardHi();dirty();ALTS=[A,...ALTS.filter(x=>x!==A)];altUI();try{await tplSave()}catch(_){}
  const st=$('fileStatus');if(st){st.textContent='고른 모양으로 맞췄어요. 같은 전개도는 다음부터 이 모양으로 나와요.';st.classList.remove('err')}}
 // reference flow: show the shot above the readings, each as a folded box, and let the person pick the one that looks the same
 async function refMatch(img){if(!IMG||!MAP.front){toast('먼저 전개도를 올려주세요.');return}
- let cands=ALTS.length?ALTS.slice():[];const keep=JSON.stringify(MAP);
- if(!cands.length){const snap=()=>({m:JSON.stringify(MAP),c:CARD?JSON.stringify({...CARD,tex:null,texB:null,hi:null}):null,l:LIDK});cands.push({snap:snap()});
-  if(!CARD)for(const n of [1,2,3]){rotateFront(n);cands.push({snap:snap()});MAP=JSON.parse(keep)}}
- if(!cands.some(a=>a.card||(a.snap&&a.snap.c))){try{const cs=cardSolve();if(cs)cands.push({card:cs})}catch(_){}}
  const st=$('fileStatus'),say=t=>{if(st){st.textContent=t;st.classList.remove('err')}};
- const res=await renderCands(cands,null,say);
- // same box twice (two readings that fold the same way): keep the first
+ // as read now, then with the sheet turned a quarter each way; the picture of each candidate shows which is right
+ const home=saveWorld();let res=[];
+ try{res=(await renderCands(candsHere(),null,t=>say(t+' · 그대로'))).map(r=>({...r,turn:0}));
+  for(const t of [90,270]){say(`전개도를 ${t===90?'오른쪽':'왼쪽'}으로 돌려서 읽는 중이에요…`);loadWorld(home);await reorient(t);
+   if(AUTO!=='detected')continue;const more=await renderCands(candsHere(),null,x=>say(x+` · ${t===90?'오른쪽':'왼쪽'}으로 돌림`));res.push(...more.map(r=>({...r,turn:t})))}}
+ finally{loadWorld(home)}
  const seen=new Set(),list=res.filter(r=>{const k=r.url.length+':'+r.url.slice(-200);if(!r.url||seen.has(k))return false;seen.add(k);return true});
- let bi=0;list.forEach((r,i)=>{if(r.score>list[bi].score)bi=i});const sorted=list.map(r=>r.score).sort((a,b)=>b-a),sure=list.length>1&&sorted[0]-sorted[1]>.03;
  const g=$('pickGrid');g.innerHTML='';const rf=$('pickRef');rf.hidden=false;rf.querySelector('img').src=img.src;
  list.forEach((r,i)=>{const card=document.createElement('button');card.type='button';card.className='pickc';const im=document.createElement('img');im.src=r.url;im.alt='';im.className='pick3d';
-  const cap=document.createElement('div');cap.className='pcap';const t1=document.createElement('b');t1.textContent=(ALTS.indexOf(r.A)===0||(!ALTS.length&&i===0)?'지금 적용됨 · ':'')+r.info.desc;
+  const cap=document.createElement('div');cap.className='pcap';const t1=document.createElement('b');t1.textContent=(!r.turn&&(ALTS.indexOf(r.A)===0||(!ALTS.length&&i===0))?'지금 적용됨 · ':'')+r.info.desc+(r.turn?' · 전개도 돌려 읽음':'');
   const t2=document.createElement('span');t2.textContent=r.info.dims?`${r.info.dims[0]} × ${r.info.dims[1]} × ${r.info.dims[2]}mm`:'';cap.append(t1,t2);
-  card.append(im,cap);card.addEventListener('click',()=>applyCand(r.A));g.append(card)});
+  card.append(im,cap);card.addEventListener('click',()=>applyCand(r.A,r.turn));g.append(card)});
  $('pickTitle').textContent='레퍼런스와 같은 모양을 골라주세요';
  $('pickNote').textContent='위 레퍼런스와 똑같이 생긴 박스를 누르면 바로 적용되고, 같은 전개도는 다음부터 그 모양으로 나와요. 맞는 게 없으면 닫고 "면 지정 편집"에서 고쳐주세요.';
  $('pick').classList.add('on');$('pickClose').focus();say('레퍼런스와 같은 모양을 골라주세요.')}
@@ -1355,7 +1368,8 @@ function cardSolve(){try{if(!DIE||!DIE.mid||!SIL)return null;const c=DIE.mid,W=c
  for(const t of Hs)for(const b of Hs){const bh=b.p-t.p;if(bh<H*.06)continue;
   // creases running the full box height, inside the top crease's span
   const xs=[];for(const v of V.filter(v=>v.s<=t.p+H*.006&&v.e>=b.p-H*.006&&v.p>=t.s-W*.006&&v.p<=t.e+W*.006).map(v=>v.p).sort((p,q)=>p-q))if(!xs.length||v-xs[xs.length-1]>W*.004)xs.push(v);
-  for(let k=0;k+3<xs.length;k++){const q=[xs[k+1]-xs[k],xs[k+2]-xs[k+1],xs[k+3]-xs[k+2]],mn=Math.min(...q),mx=Math.max(...q);if(mn<W*.01||mx/mn>1.3||bh<mn*1.4)continue;
+  for(let k=0;k+3<xs.length;k++){// side, front, side: the two sides match; the front may be wider than them (a box for two sticks) or the same
+   const q=[xs[k+1]-xs[k],xs[k+2]-xs[k+1],xs[k+3]-xs[k+2]],mn=Math.min(...q),sd2=Math.max(q[0],q[2])/Math.min(q[0],q[2]);if(mn<W*.01||sd2>1.3||q[1]<q[0]*.75||q[1]>q[0]*3.2||bh<Math.max(...q)*1.4)continue;
    const X0=xs[k];
    // card fold: the nearest tall vertical line to the left of the box, at least two box widths away
    const folds=V.filter(v=>v.p<X0-mn*2&&v.e-v.s>bh*.95&&Math.min(v.e,b.p)-Math.max(v.s,t.p)>bh*.85).sort((p,q)=>q.p-p.p);if(!folds.length)continue;const Xf=folds[0].p,cw=X0-Xf;
@@ -1661,7 +1675,7 @@ async function loadFile(file){
  const st=$('fileStatus');st.className='status';st.textContent='불러오는 중…';
  if(/\.zip$/i.test(file.name||'')||file.type==='application/zip'){try{st.textContent='압축 푸는 중…';file=await unzipPick(file)}catch(e){st.className='status err';st.textContent='zip 안에서 AI·PDF·이미지 파일을 찾지 못했어요. ('+String(e.message||e).slice(0,80)+')';return}}
  FILE_NAME=file.name||'';try{const name=(file.name||'').toLowerCase();let src;
-  DIE=null;VEC=null;HI={};SILF={};let layerMsg='';
+  DIE=null;VEC=null;HI={};SILF={};READ_ROT=0;let layerMsg='';
   if(/\.(pdf|ai)$/.test(name)||file.type==='application/pdf'||file.type==='application/postscript'){const r=await renderPdf(file);src=r.design;DIE=r.die;
    const fxMsg=r.fxNames&&r.fxNames.length?` 후가공 레이어(${r.fxNames.join(', ')})는 숨겼어요.`:'';
    layerMsg=DIE?` 칼선 레이어(${r.dieNames.join(', ')})로 면과 커팅을 잡고, 3D에는 칼선을 뺀 디자인만 입혔어요.`:(r.layers.length?' 칼선 레이어를 찾지 못해 이미지로 인식했어요. 칼선 레이어 이름에 "칼선"이나 "cut"이 들어가면 자동으로 써요.':'');layerMsg+=fxMsg}
@@ -1669,7 +1683,7 @@ async function loadFile(file){
   PROG('면 위치와 규격 분석 중…');await new Promise(r=>setTimeout(r,30));
   IMG=src;HIST=[];FUT=[];computeSnapLines(DIE?DIE.mid:IMG);maskInit();buildSil();if(DIE){S.dieHide=false;$('dieHide').checked=false}autoLayoutBest();setScaleCache();
   if(DIE&&AUTO==='detected'){refineFromDie();if(!DIMS_USER)fitDimsFromMap()}
-  const tm=tplMatch();let tplMsg='';if(tm){tplApply(tm);tplMsg=` 기억해 둔 배치(${String(tm.t.name||'저장한 배치').slice(0,60)})를 적용했어요.`}
+  const tm=tplMatch();let tplMsg='';if(tm){if(tm.t.rot){await reorient(tm.t.rot);tm.sig=tplSig()}tplApply(tm);tplMsg=` 기억해 둔 배치(${String(tm.t.name||'저장한 배치').slice(0,60)})를 적용했어요.`}
   if(DIE&&VEC){await buildSilHi();bakeAll();await cardHi()}
   if(AUTO==='detected'){let msg='';if(CUR_TPL&&Array.isArray(CUR_TPL.dims)&&!IMG_PPM)msg=` 규격 ${S.W} × ${S.D} × ${S.H}mm로 맞췄어요.`;else if(!DIMS_USER&&fitDimsFromMap())msg=` 규격 ${S.W} × ${S.D} × ${S.H}mm로 맞췄어요.`;msg+=layerMsg;const cuts=VERT.filter(k=>MAP[k]&&MAP[k].cut).map(k=>FACES.find(f=>f.k===k).n);
    st.textContent=`${file.name} 적용.${resNote()}${msg}${cuts.length?` ${cuts.join(', ')} 윗부분 커팅을 찾았어요.`:''}${CARD?' 카드형(걸이 카드 + 스틱 상자)으로 인식했어요.':''}${KIND_NOTE}${tplMsg} 어긋난 곳이 있으면 "면 지정 편집"에서 고치세요.`;toast('전개도를 자동으로 맞췄어요');dirty()}
@@ -1756,7 +1770,7 @@ async function buildSilHi(){SILF={};SILD=null;if(!VEC||!VEC.die||!DIE)return;
   x.putImageData(id,0,0);SILF[k]={cv,x:rx,y:ry,mult}}}
 /* AI/PDF are vectors: re-draw just one face's area at a higher scale when a big export needs it */
 async function vecRegion(x,y,w,h,mult,dieOnly){const V=VEC;if(V.cfg)V.groups.forEach(g=>V.cfg.setVisibility(g.id,dieOnly?V.die(g):V.vis(g)));
- const vp=V.page.getViewport({scale:V.scale*mult,offsetX:-x*mult,offsetY:-y*mult});const cv=document.createElement('canvas');cv.width=Math.ceil(w*mult);cv.height=Math.ceil(h*mult);
+ const vp=V.page.getViewport({scale:V.scale*mult,rotation:((V.page.rotate||0)+(V.rot||0))%360,offsetX:-x*mult,offsetY:-y*mult});const cv=document.createElement('canvas');cv.width=Math.ceil(w*mult);cv.height=Math.ceil(h*mult);
  const c=cv.getContext('2d');if(!c)throw new Error('canvas');c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);
  const o={canvasContext:c,viewport:vp,background:'#ffffff'};if(V.cfg)o.optionalContentConfigPromise=Promise.resolve(V.cfg);await V.page.render(o).promise;return cv}
 async function renderPdf(file){
